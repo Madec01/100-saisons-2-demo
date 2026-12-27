@@ -1,0 +1,160 @@
+const gorgeTerrain={}
+const gorgeCourses=[]
+import {neighbors} from '../game/hex.js'
+import {isWind} from './regions.js'
+import {affinity} from '../data/tiles.js'
+
+export const land={meadow:'Prairie',forest:'Forêt',hamlet:'Hameau',field:'Champ',water:'Eau',rock:'Montagne',orchard:'Verger',sand:'Plage',marsh:'Marais',hill:'Colline',heath:'Lande',ruins:'Ruines'}
+const wind=land
+const gorges={...land,...gorgeTerrain}
+export const terrain=id=>id>=13?gorges:isWind(id)?wind:land
+export const tileName=(t,id)=>t.family==='meadow'&&t.variant===3?'Pâturage':terrain(id)[t.family]||t.family
+export const signed=n=>n>0?'+'+n:String(n)
+export function links(family,id){
+ const names=terrain(id)
+ return Object.keys(names).filter(other=>other!=='ruins').map(other=>[names[other],affinity(family,other)])
+}
+
+// Le détail est celui du moteur, y compris les bords sans prime. Aucun
+// nouveau calcul de terrain ni de règle de saison dans l’interface.
+export function breakdown(g,q,r,p){
+ const rows=[]
+ for(const [x,y] of neighbors(q,r)){
+  const other=g.board.get(x,y)
+  if(!other)continue
+  const edge=p.edges.find(e=>e.q===x&&e.r===y)
+  rows.push([tileName(g.current,g.def.id)+' + '+tileName(other,g.def.id),edge?.pts??0])
+ }
+ for(const b of p.base)rows.push([b.label,b.pts])
+ for(const b of p.closes)rows.push(['Région close · '+terrain(g.def.id)[b.family],b.bonus])
+ return rows
+}
+
+// Les numéros sont les poses déjà effectuées. Réserver, ouvrir un livre,
+// comparer deux rives et utiliser un pouvoir ne font pas avancer une leçon.
+export const courses=[
+ {name:'Brindelune',theme:'Les premières graines',lessons:[
+  [0,'À ton rythme','Sème tes graines pour réveiller Brindelune. Touche le point doré pour voir ta future prairie.','tray'],
+  [1,'Premières pousses','Les étoiles sont facultatives. Deux terres qui partagent un côté sont voisines. Essaie la forêt près de la prairie pour gagner 1 point.','tray'],
+  [2,'Les affinités','Le hameau renaît. Place le champ à côté pour gagner 2 points. Dans l’aperçu, le vert indique un gain et le rouge une perte.','tray'],
+  [3,'Additionne les liens','Ce hameau touchera le champ (+2), le village (+2) et la mer (+1). Touche le point doré puis « Détail » pour vérifier les 5 points.','tray','detail'],
+  [4,'Le Livre','Deux hameaux voisins font briller une clé. Touche-la sur l’île pour la recueillir. Le Livre garde tes trouvailles.','storyButton'],
+  [5,'La branche des saisons','Une feuille pousse à chaque pose. La sixième annonce l’été. Touche la branche pour découvrir comment protéger tes prairies.','branch'],
+  [6,'Les indices du récit','Pose le verger près des arbres. Dans le Livre, les mots dorés suggèrent les voisins à réunir pour retrouver les objets.','storyButton'],
+  [7,'Les vœux','À toi de choisir tes rives. Touche le cœur puis « Suivre ce vœu » pour le garder en vue. Les vœux exaucés se replient.','wishes'],
+  [9,'Les étoiles','Aucune étoile n’est nécessaire pour continuer. Plante toutes tes graines à ton rythme. Touche le score pour revoir tes points.','stats'],
+  [11,'Une plume sur l’île','Touche la plume à droite pour ouvrir le Carnet du naturaliste. Quand elle se colore, un animal est à découvrir sur l’île.','fieldQuill'],
+  [13,'À l’heure de l’île','Touche l’heure à gauche pour régler la durée du jour. Dans « Nuit », choisis « Accélérer chaque nuit » pour rejoindre automatiquement le matin.','clock','day'],
+  [15,'Jusqu’à l’aube','Le soir, touche « Jusqu’à l’aube » pour passer la nuit en mode manuel. Maintiens pour aller quatre fois plus vite. Relâche pour reprendre le rythme précédent.','clock','night'],
+  [20,'La légende','Les trois objets du Livre réveillent la Maison vagabonde. Pose-la sans dépenser de graine. Elle change de jardin la nuit.','storyButton','legend'],
+  [23,'Observer l’île','Touche l’œil pour contempler l’île. Glisse pour rester sur un lieu, pince pour zoomer. Retouche l’œil pour construire. Dans ☰, « Recentrer » retrouve l’île entière.','grid','fit'],
+  [26,'La traversée','Après le survol, balaie pour changer de saison. Touche « Carte » pour découvrir la suite. Sur le papier, le Grand Arbre grandit à chaque île restaurée.']
+ ],extra:[
+  ['Les rives libres','Compare deux points blancs, puis retouche ton préféré pour planter. Touche le large pour annuler.'],
+  ['Les habitants','Lison cherche deux terrains voisins. Basile avance à chaque saison. À partir de la huitième pose, Alba prépare des fleurs ou des lampions selon le voisin du hameau.'],
+  ['La récolte','À l’arrivée de l’automne, chaque verger rapporte 2 points par hameau voisin.']
+ ]},
+ {name:'Rocambre',theme:'Les rivières',lessons:[
+  [0,'À la source','Essaie l’eau au pied du mont. Prolonge la source avec une autre graine d’eau pour voir naître une rivière.','tray'],
+  [4,'Le Carnet du naturaliste','Touche la plume à droite. Touche une silhouette puis « Comment l’attirer ? » pour voir les terres à réunir. Glisse de côté pour feuilleter.','fieldQuill'],
+  [8,'Les sentiers','Relie deux hameaux par une à trois terres ouvertes, comme des champs ou des prairies. Chaque sentier rapporte 1 point au changement de saison.','stats'],
+  [14,'Une rencontre','Dans le carnet, touche « Observer ». Regarde l’animal un instant pour le dessiner. L’appareil photo garde un portrait par espèce sur ton téléphone.','photo'],
+  [21,'Les veillées','En hiver, deux hameaux au bord de la même eau gelée rapportent ensemble 3 points.','branch']
+ ],extra:[
+  ['Jusqu’à la mer','Une nouvelle embouchure vaut +3. Un étang près d’une prairie ou d’un marais rapporte 1 point au changement de saison.'],
+  ['Les mauvaises paires','Un hameau contre une montagne perd 1 point. Un autre bord peut compenser. En hiver, le lien entre champ et hameau ne rapporte rien.'],
+  ['Les récoltes','Une prairie entre forêt et eau fleurit en été. Un champ près de l’eau s’irrigue. Les deux premières évolutions gagnent chacune 3 points.'],
+  ['Le feu de Rocambre','Trois objets permettent de poser la tour sans dépenser de graine. Le Livre conserve tes trouvailles si tu reviens.']
+ ]},
+ {name:'Plumepré',theme:'La réserve et les habitats',lessons:[
+  [0,'La réserve','Touche la réserve à gauche pour garder ta graine dans la cosse. Après une pose, touche sa miniature pour la reprendre.','pocket'],
+  [6,'Les habitats','Trois forêts reliées au pied d’une montagne attirent un ours. Dans le Carnet du naturaliste, épingle sa piste. Sur une île restaurée, tu peux y attendre sa venue.','fieldQuill'],
+  [22,'Au village','Dans ☰ puis Vie, suis un habitant ou observe une activité. Glisse sur le paysage pour reprendre la caméra.','help','life'],
+  [31,'Plusieurs fins','Le plus grand groupe de forêts, de montagnes ou de hameaux influence la fin. Le Livre conserve toutes les versions découvertes.','storyButton']
+ ],extra:[
+  ['Une place dans la cosse','Tu peux aussi y glisser ta graine. Elle attend aussi longtemps que tu veux et revient d’elle-même à la dernière pose.'],
+  ['Les points de la faune','Au passage de saison, chaque animal compté dans un habitat rapporte 3 points. Les visiteurs comme le baleineau restent des rencontres.'],
+  ['Une région close','Comble les emplacements libres autour d’un groupe. La fermeture rapporte normalement 1 point par terre, le double pour les hameaux.'],
+  ['Les grands ensembles','Dès cinq terres reliées d’une même famille, chaque agrandissement rapporte +1. Dès dix, il vaut +2. La prime de fermeture augmente aussi.'],
+  ['Le moulin des oies','Une fois les trois objets recueillis, choisis où poser le moulin sur une rive libre.']
+ ]},
+ {name:'Portécume',theme:'Les coffres',lessons:[
+  [3,'Les coffres','Rapproche les terrains suggérés en doré dans le Livre. Touche le coffre qui apparaît et résous son énigme pour gagner un fragment.','storyButton']
+ ],extra:[
+  ['Le carillon','Dans le Livre, « Coffres » permet de retrouver les énigmes et les fragments du carillon.']
+ ]},
+ {name:'Selbrune',theme:'Le printemps',lessons:[
+  [0,'Éclosion','Au printemps, touche « Éclosion » sous la branche. Tu peux faire pousser une prairie ou une forêt sans dépenser de graine, une fois dans la saison.','quickPower']
+ ],extra:[
+  ['Trois fragments','Ouvre les trois coffres pour reconstituer la girouette. Tu peux reprendre chaque énigme depuis le Livre.']
+ ]},
+ {name:'Hautvent',theme:'Le vent',lessons:[
+  [4,'À l’abri du vent','Une forêt placée contre une montagne et une prairie rapporte 3 points de brise-vent. Compare deux rives avant de choisir.','stats']
+ ]},
+ {name:'Encremer',theme:'Les marées',lessons:[
+  [0,'L’encre des marées','Une graine d’eau posée à la fois contre la plage et la forêt rapporte 3 points d’encre.','tray']
+ ]},
+
+]
+
+export function teaching(c){
+ return !!courses[c.id-1]&&!!c.game?.cycle&&!c.memory&&!c.game.ended&&
+  (!c.developer||c.tutorialTrial)&&!c.data.plays[c.id]&&!c.data.guideOff
+}
+
+export function lesson(c,mode,ghost){
+ const g=c.game,z=g.cycle,n=g.placements
+ const note=(title,text,focus,next)=>({title,text,focus,next})
+ if(mode){
+  if(mode.source)return note('Grand gel','Touche une terre dorée à déplacer. Les terres indispensables à l’île restent en place.')
+  const action=mode.kind==='move'?'déplacer la terre':mode.kind==='tide'?'poser ta graine et sa plage':'faire pousser cette terre hors tour'
+  return note('À toi de jouer',ghost?'Retouche cet emplacement pour '+action+'. « Annuler » garde ton pouvoir.':'Touche un point doré pour choisir où '+action+'.')
+ }
+ if(ghost)return
+ // Une fois le geste appris, le bandeau de jeu suffit.
+ const last=c.run.cycle.at(-1)
+ if(c.id===3&&n<6&&z.stashAt===n&&['keep','release'].includes(last?.[1]))return g.queue.held?
+  note('Graine en réserve','Tu as gardé « '+tileName(g.queue.held,c.id)+' ». Plante une autre graine avant de la reprendre. Elle reviendra automatiquement à la fin.','tray'):
+  note('De retour en main','Ta graine est prête à poser. La cosse sera libre après cette pose.','tray')
+ const course=courses[c.id-1],row=course?.lessons.find(([at])=>at===n)
+ if(row?.[3]==='quickPower'&&last?.[0]===n&&z.used&&last[1]!=='keep'&&last[1]!=='release'){
+  if(last[1]==='pick')return note('Abondance','« '+tileName(g.current,c.id)+' » passe en tête. La graine que tu avais reste dans la file.','tray')
+  if(last[1]==='move')return note('Grand gel','La terre a changé de place. Tes points sont conservés. Observe les nouveaux voisins.')
+  return note('Une terre offerte','Ta main et la saison n’ont pas avancé. Pense aux nouvelles associations possibles.','tray')
+ }
+ if(c.id===1&&n===4&&c.book.items.includes('key'))
+  return note('La clé est à toi','Tu peux la revoir dans le Livre. Les mots dorés du récit te guideront vers les autres objets.','storyButton')
+ if(c.id===1&&n<7&&!c.target){
+  const firstFree=[
+   'Réveille l’île en semant tes graines. Touche un point blanc pour voir ta prairie, puis retouche-le pour planter.',
+   'Les étoiles sont facultatives. Deux terres qui partagent un côté sont voisines. Essaie une forêt contre une prairie pour gagner 1 point.',
+   'Un champ contre un hameau vaut +2 hors hiver. Le vert indique un gain, le rouge une perte.',
+   'Chaque voisin compte. Touche « Détail » pour comparer les points avant de confirmer.',
+   'Ouvre le Livre en haut à droite. Les mots dorés indiquent les terrains à rapprocher pour trouver les objets.'
+  ]
+  if(n===4&&c.waitingItems.length)return note(...row.slice(1))
+  if(firstFree[n])return note(row[1],firstFree[n],...row.slice(3))
+  if(n===6)return note(row[1],'Ouvre le Livre. Les mots dorés suggèrent quels terrains rapprocher. La plume permet de suivre un indice.','storyButton')
+ }
+ if(c.id===13&&row&&c.book.lock?.open){
+  if(c.legend)return
+  return note('L’orgue du défilé','Les échos sont réunis. Tu peux maintenant poser ton orgue sur une rive.','storyButton','legend')
+ }
+ if(c.id===14&&c.knows('ripe')){
+  const held=g.queue.held
+  if(n===0&&held)return held.family==='forest'?
+   note('À l’abri','La cédraie restera dans la cosse. Laisse passer le printemps pour la faire mûrir.','pocket'):
+   note('La cosse est occupée','Seule la cédraie mûrit au printemps. Touche la branche pour revoir les saisons.','branch','ripe')
+  if(n===0&&g.current.family!=='forest')return note('Le temps de mûrir','Quand tu recevras une cédraie, garde-la dans la cosse jusqu’à l’été pour obtenir une forêt ancienne.','branch','ripe')
+  if(n===g.seasonLength&&g.current?.memoryBloom)return note('Une graine mûre','La cédraie vaut maintenant 4 points de plus. Tu peux la planter sur une rive libre.','tray')
+  if(n===g.seasonLength&&held?.memoryBloom)return note('Une forêt ancienne','Ta cédraie a mûri. Elle vaut 4 points de plus. Tu peux la reprendre quand tu veux.','pocket')
+  if(n===g.seasonLength&&held)return note('Dans la cosse','Ta graine est à l’abri. Pour la faire mûrir, vérifie la saison indiquée sur la branche.','branch','ripe')
+  if(g.season==='summer'&&!held&&g.current.family==='field'&&n!==z.stashAt&&
+    !c.run.cycle.some(([at,action])=>at>=g.seasonLength&&action==='keep')&&n<=g.seasonLength+4)
+   return note('Du safran en réserve','Garde ce safran dans la cosse jusqu’à l’automne pour gagner 4 points de plus à la pose.','pocket')
+ }
+ if(!row)return
+ if(row[3]==='quickPower'&&(!c.knows('power')||z.used))return
+ if(row[3]==='pocket'&&!c.knows('pocket'))return
+ return note(...row.slice(1))
+}
